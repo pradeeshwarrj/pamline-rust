@@ -164,3 +164,14 @@ select.input { appearance: auto; }
 
 /* the Filter screen */
 .label { font-weight: var(--weight-semibold); }
+
+/* Process step results */
+.process-results { align-items: start; }
+.funnel-row { display: flex; flex-direction: column; gap: 6px; }
+.between { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.minus { color: var(--peach-ink); margin-right: var(--space-2); }
+.species-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 36px; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
+.species-row .names { display: flex; flex-direction: column; min-width: 0; }
+.species-row .names span, .species-row .names i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.species-row .names i { font-size: var(--text-xs); color: var(--muted); }
+.species-row b { text-align: right; font-variant-numeric: tabular-nums; }

@@ -25,11 +25,17 @@ impl<'a> StageLog<'a> {
 
     /// `pam_log(level, msg, stage, log_dir)`.
     pub fn log(&mut self, level: &str, msg: &str) {
-        let line = format!("{} [{level}] [{}] {msg}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), self.stage);
+        let stage = self.stage.clone();
+        self.log_as(&stage, level, msg);
+    }
+
+    /// A log line of another stage (pamflow functions called by a stage log under their own name).
+    pub fn log_as(&mut self, stage: &str, level: &str, msg: &str) {
+        let line = format!("{} [{level}] [{stage}] {msg}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
         if let Some(dir) = &self.log_dir {
             let _ = std::fs::create_dir_all(dir);
             if let Ok(mut f) =
-                std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{}.log", self.stage)))
+                std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{stage}.log")))
             {
                 // R's cat() to a text-mode file: CRLF on Windows
                 let eol = if cfg!(windows) { "\r\n" } else { "\n" };
@@ -40,7 +46,7 @@ impl<'a> StageLog<'a> {
         // lines (without the prefix) become plain INFO lines
         let mut lines = msg.split('\n');
         let first = lines.next().unwrap_or("");
-        (self.sink)(level, &self.stage, first);
+        (self.sink)(level, stage, first);
         for l in lines.filter(|l| !l.trim().is_empty()) {
             (self.sink)("INFO", "", l);
         }

@@ -29,6 +29,50 @@ pub fn rsum(values: impl IntoIterator<Item = f64>) -> f64 {
     f64::from_bits(back.to_bits() as u64)
 }
 
+/// R's `mean(x)`: accumulated in 80-bit extended precision, then refined once.
+pub fn rmean(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        return f64::NAN;
+    }
+    let mut loses = false;
+    let ext = |x: f64, loses: &mut bool| -> X87DoubleExtended { Double::from_bits(x.to_bits() as u128).convert(loses).value };
+    let n = X87DoubleExtended::from_i128(values.len() as i128).value;
+    let mut s = X87DoubleExtended::ZERO;
+    for &x in values {
+        s = s.add_r(ext(x, &mut loses), Round::NearestTiesToEven).value;
+    }
+    s = s.div_r(n, Round::NearestTiesToEven).value;
+    let mut t = X87DoubleExtended::ZERO;
+    for &x in values {
+        let d = ext(x, &mut loses).sub_r(s, Round::NearestTiesToEven).value;
+        t = t.add_r(d, Round::NearestTiesToEven).value;
+    }
+    s = s.add_r(t.div_r(n, Round::NearestTiesToEven).value, Round::NearestTiesToEven).value;
+    let back: Double = s.convert(&mut loses).value;
+    f64::from_bits(back.to_bits() as u64)
+}
+
+/// R's `round(x, digits)` (R >= 4.0): of the two candidates around `x`, the one
+/// closer to `x`; a tie goes to the even last digit.
+pub fn rround(x: f64, digits: i32) -> f64 {
+    if !x.is_finite() {
+        return x;
+    }
+    let p = 10f64.powi(digits);
+    let lo = (x * p).floor() / p;
+    let hi = (x * p).ceil() / p;
+    let (dl, dh) = (x - lo, hi - x);
+    if dl < dh {
+        lo
+    } else if dh < dl {
+        hi
+    } else if ((lo * p).round() as i64) % 2 == 0 {
+        lo
+    } else {
+        hi
+    }
+}
+
 /// `expsig[i]`, `exppow[i]`: 2^(i-1023) = expsig * 10^exppow, expsig in [1, 10)
 /// rounded to the nearest double.
 fn tables() -> &'static (Vec<f64>, Vec<i32>) {
@@ -209,6 +253,16 @@ mod tests {
             (-0.25, "-0.25"),
         ] {
             assert_eq!(fwrite_num(x), want, "{x}");
+        }
+    }
+
+    #[test]
+    fn mean_and_round_like_r() {
+        assert_eq!(rmean(&[0.1, 0.2, 0.7]), 0.333_333_333_333_333_3);
+        assert_eq!(rmean(&[0.92, 0.88, 0.5, 0.33, 0.77, 0.123456789]), 0.587_242_798_166_666_7);
+        // R: round(0.9125, 3) 0.912, 0.9135 -> 0.913, 0.1235 -> 0.124, 2.0005 -> 2.001, 0.0005 -> 0, 0.0015 -> 0.002
+        for (x, want) in [(0.9125, 0.912), (0.9135, 0.913), (0.1235, 0.124), (2.0005, 2.001), (0.0005, 0.0), (0.0015, 0.002)] {
+            assert_eq!(rround(x, 3), want, "{x}");
         }
     }
 

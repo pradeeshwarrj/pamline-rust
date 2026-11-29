@@ -224,7 +224,7 @@ pub fn checkpoint_count(path: &Path) -> usize {
     set.len()
 }
 
-fn rel_to(path: &str, root: &str) -> String {
+pub(crate) fn rel_to(path: &str, root: &str) -> String {
     let root = root.trim_end_matches('/');
     path.strip_prefix(&format!("{root}/")).unwrap_or(path).to_string()
 }

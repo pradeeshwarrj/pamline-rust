@@ -48,6 +48,12 @@ pub struct Store {
     /// Filter step: the engine's "filter_info" settings, and the run itself.
     pub filter_info: RwSignal<Option<Value>>,
     pub filter_job: LongJob,
+    /// Process step: idle | loading | running | done | failed, the engine's
+    /// "processed" summary, and the failure message and log of the last run.
+    pub process_status: RwSignal<&'static str>,
+    pub process_summary: RwSignal<Option<Value>>,
+    pub process_message: RwSignal<String>,
+    pub process_log: RwSignal<Vec<String>>,
     /// What the user opened: a project folder (or a settings file, until it is read).
     pub folder: RwSignal<String>,
     /// The engine's "project" event for the open project.
@@ -82,6 +88,10 @@ impl Store {
         Store {
             filter_info: RwSignal::new(None),
             filter_job,
+            process_status: RwSignal::new("idle"),
+            process_summary: RwSignal::new(None),
+            process_message: RwSignal::new(String::new()),
+            process_log: RwSignal::new(Vec::new()),
             std_state,
             std_job,
             std_checking: RwSignal::new(false),
@@ -159,6 +169,8 @@ impl Store {
         self.scan_summary.set(None);
         self.std_state.set(None);
         self.filter_info.set(None);
+        self.process_status.set("idle");
+        self.process_summary.set(None);
     }
 }
 
@@ -454,4 +466,47 @@ pub fn start_filter(store: Store, workers: i64) {
         "project": store.folder.get_untracked(),
         "filter": { "workers": workers, "chunk_size": chunk }
     }));
+}
+
+// ---- Process ------------------------------------------------------------------------------------------
+
+async fn process_job(store: Store, job: &str) {
+    let folder = store.folder.get_untracked();
+    let events = match run_job(json!({ "job": job, "project": folder }), |_| {}).await {
+        Ok(e) => e,
+        Err(e) => {
+            store.process_status.set("failed");
+            store.process_message.set(e);
+            return;
+        }
+    };
+    store.process_log.set(
+        events
+            .iter()
+            .filter(|e| e["type"] == "log" || e["type"] == "text")
+            .map(|e| e["text"].as_str().unwrap_or("").to_string())
+            .collect(),
+    );
+    if let Some(summary) = events.iter().find(|e| e["type"] == "processed") {
+        store.process_summary.set(Some(summary.clone()));
+    }
+    let ok = events.iter().any(|e| e["type"] == "finished" && e["status"] == "ok");
+    store.process_status.set(if ok { "done" } else { "failed" });
+    store.process_message.set(if ok { String::new() } else { failure_message(&events, "The engine stopped unexpectedly.") });
+}
+
+/// The results of an earlier cleaning run, if there is one (`process_results`, fast).
+pub fn load_process_results(store: Store) {
+    if store.folder.get_untracked().is_empty() || store.process_status.get_untracked() == "running" {
+        return;
+    }
+    store.process_status.set("loading");
+    spawn_local(async move { process_job(store, "process_results").await });
+}
+
+/// Clean the detections with the rules in the project's config.yml.
+pub fn run_process(store: Store) {
+    store.process_status.set("running");
+    store.process_message.set(String::new());
+    spawn_local(async move { process_job(store, "process").await });
 }

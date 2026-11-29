@@ -32,6 +32,7 @@ and prints the same `@@PAM` events, with the same exit codes. Jobs ported:
 | `scan`, `scan_results` | `tools/compare/scan.py` (see `tools/compare/SCAN_NOTES.md`) |
 | `std_state`, `std_plan`, `standardize` | `tools/compare/standardize.py` (5 setting variants and 4 failure cases; converted files decode identically, see below) |
 | `filter_info`, `filter` | `tools/compare/filter.py` (example, edge-case and real-recording projects, 3 failure cases; 23 filtered files byte for byte) |
+| `process`, `process_results` | `tools/compare/process.py` (example project with hand-made detection batches: 8 rule/setting variants and 3 failure cases; every output file and log identical) |
 
 Each comparison runs both engines on their own copies of the same projects
 (pamflow's example project, hand-made edge cases, and the real 4,700-recording
@@ -61,7 +62,7 @@ Known differences from R, on purpose:
 Leptos (Rust compiled to WebAssembly) inside a Tauri 2 shell, ported from pamflow-desktop:
 
 - `app/src-tauri`: the shell (job runner, engine launcher, dialogs, close prompt, first-launch setup). Jobs in the routing table run in `pamflow-engine`, the rest in the R bridge, which is still read from the `pamflow-desktop` folder next to this repository (or `PAMFLOW_DESKTOP`).
-- `app/ui`: the screens. Done: the shell around them (sidebar with navigation), Project, Standardize, Scan and Filter, plus the live job panel (progress, Stop, finished files) that Filter, Detect and Soundscape will reuse. Text comes from `en.json`, the look from the old app's tokens.
+- `app/ui`: the screens. Done: the shell around them (sidebar with navigation), Project, Standardize, Scan, Filter and Process, plus the live job panel (progress, Stop, finished files) that Filter, Detect and Soundscape will reuse. Text comes from `en.json`, the look from the old app's tokens.
 
 Tools: `rustup target add wasm32-unknown-unknown`, `cargo install trunk tauri-cli --locked`. Run it (build the engine first, `cargo build`):
 

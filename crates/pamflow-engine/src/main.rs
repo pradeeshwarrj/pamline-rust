@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 /// Jobs the Rust engine runs. Everything else still goes to the R bridge.
 const PORTED: &[&str] =
-    &["inspect", "config_save", "config_save_as", "project_create", "example_project", "diagnostics", "scan", "scan_results", "std_state", "std_plan", "standardize", "filter_info", "filter"];
+    &["inspect", "config_save", "config_save_as", "project_create", "example_project", "diagnostics", "scan", "scan_results", "std_state", "std_plan", "standardize", "filter_info", "filter", "process", "process_results"];
 
 /// Scan the recordings (`job_scan`): stage 01 with progress as log events,
 /// then the summary.
@@ -184,6 +184,30 @@ fn job_filter(cfg: &Config) -> Outcome {
     o.extra.insert("n_done".into(), json!(out.n_ok));
     o.extra.insert("n_failed".into(), json!(out.n_failed));
     o.extra.insert("minutes".into(), json!((run.minutes * 100.0).round() / 100.0));
+    o
+}
+
+fn job_process(cfg: &Config) -> Outcome {
+    use pamflow_core::{process, stage_log};
+    let logs = cfg.data["paths"]["logs"].as_str().map(std::path::PathBuf::from);
+    emit("stage", json!({ "stage": "process", "label": "Cleaning detections" }));
+    let sink: stage_log::Sink<'static> =
+        Box::new(|level, stage, text| emit("log", json!({ "level": level, "stage": stage, "text": text })));
+    let mut log = stage_log::StageLog::new(process::STAGE, logs, sink);
+    let run = stage_log::run_stage(&mut log, |log| process::process_detections(cfg, log));
+    if run.result.is_none() {
+        let mut msg = "Cleaning the detections failed; see the log.".to_string();
+        if let Some(e) = &run.last_error {
+            msg = msg.replace("see the log.", &format!("pamflow said: {e}"));
+        }
+        return Outcome::failed(msg);
+    }
+    emit("processed", process::processed_event(cfg));
+    let mut o = Outcome::ok("");
+    o.extra.insert("minutes".into(), json!((run.minutes * 100.0).round() / 100.0));
+    // R returns the warning messages: jsonlite writes none as [], one as a string
+    let w: Vec<Value> = log.warnings.iter().map(|w| json!(w)).collect();
+    o.extra.insert("warnings".into(), if w.len() == 1 { w[0].clone() } else { Value::Array(w) });
     o
 }
 
@@ -409,6 +433,11 @@ fn main() -> ExitCode {
             Outcome::ok("")
         }
         "filter" => job_filter(&cfg),
+        "process" => job_process(&cfg),
+        "process_results" => {
+            emit("processed", pamflow_core::process::processed_event(&cfg));
+            Outcome::ok("")
+        }
         "std_plan" => job_standardize(&cfg, &job, true),
         "standardize" => job_standardize(&cfg, &job, false),
         "scan_results" => {
