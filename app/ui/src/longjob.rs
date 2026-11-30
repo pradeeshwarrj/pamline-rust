@@ -22,6 +22,8 @@ pub struct FileRow {
     pub rel: String,
     pub ok: bool,
     pub message: String,
+    /// Detect: detections in this file.
+    pub n_detections: i64,
     pub time: String,
 }
 
@@ -53,6 +55,10 @@ pub struct LongJob {
     pub log: RwSignal<Vec<LogLine>>,
     pub prep_done: RwSignal<i64>,
     pub prep_total: RwSignal<i64>,
+    /// Detect: detections so far, and the batch reached.
+    pub detections: RwSignal<i64>,
+    pub batch: RwSignal<i64>,
+    pub batches: RwSignal<i64>,
 }
 
 impl LongJob {
@@ -71,6 +77,9 @@ impl LongJob {
             log: RwSignal::new(Vec::new()),
             prep_done: RwSignal::new(0),
             prep_total: RwSignal::new(0),
+            detections: RwSignal::new(0),
+            batch: RwSignal::new(0),
+            batches: RwSignal::new(0),
         }
     }
 
@@ -108,6 +117,9 @@ impl LongJob {
             "files" => {
                 self.done.set(num("done"));
                 self.failed.set(num("failed"));
+                self.detections.set(num("detections"));
+                self.batch.set(num("batch"));
+                self.batches.set(num("batches"));
                 if let Some(rows) = e["rows"].as_array() {
                     let t0 = tauri::clock();
                     let new: Vec<FileRow> = rows
@@ -116,6 +128,7 @@ impl LongJob {
                             rel: r["rel"].as_str().unwrap_or("").to_string(),
                             ok: r["ok"].as_bool().unwrap_or(true),
                             message: r["message"].as_str().unwrap_or("").to_string(),
+                            n_detections: r["n_detections"].as_i64().unwrap_or(0),
                             time: t0.clone(),
                         })
                         .collect();
@@ -181,6 +194,9 @@ impl LongJob {
             job.log.set(Vec::new());
             job.prep_done.set(0);
             job.prep_total.set(0);
+            job.detections.set(0);
+            job.batch.set(0);
+            job.batches.set(0);
             match tauri::start_job(spec).await {
                 Ok(id) => job.id.set(id),
                 Err(e) => {
@@ -322,6 +338,7 @@ pub fn LongJobPanel(job: LongJob, kind: &'static str) -> impl IntoView {
             <div class="meta">
                 {move || (active() && left().is_some()).then(|| view! { <span>{tv("detect.left", &[("n", left().unwrap_or(0).to_string())])}</span> })}
                 {move || (job.started_at.get() > 0.0).then(|| view! { <span>{tv("detect.elapsed", &[("n", elapsed().to_string())])}</span> })}
+                {move || (job.batches.get() > 0).then(|| view! { <span>{tv("detect.batch", &[("n", job.batch.get().to_string()), ("total", job.batches.get().to_string())])}</span> })}
                 {move || (job.already_done.get() > 0).then(|| view! { <span>{tv("detect.alreadyDone", &[("n", job.already_done.get().to_string())])}</span> })}
             </div>
             {move || { let m = job.message.get(); (!m.is_empty()).then(|| view! { <p class="problem">{m}</p> }) }}
@@ -335,6 +352,13 @@ pub fn LongJobPanel(job: LongJob, kind: &'static str) -> impl IntoView {
         } else if kind == "standardize" {
             let key = if row.message == "converted" { "converted" } else { "copied" };
             view! { <Badge round=true palette="mint">{t(&format!("standardize.rowDone.{key}"))}</Badge> }.into_any()
+        } else if kind == "detect" {
+            if row.n_detections > 0 {
+                let label = tv("detect.nDetections", &[("n", row.n_detections.to_string())]);
+                view! { <Badge round=true palette="mint">{label}</Badge> }.into_any()
+            } else {
+                view! { <Badge round=true>{t("detect.none")}</Badge> }.into_any()
+            }
         } else {
             view! { <Badge round=true palette="mint">{t("filter.fileDone")}</Badge> }.into_any()
         }
@@ -376,7 +400,10 @@ pub fn LongJobPanel(job: LongJob, kind: &'static str) -> impl IntoView {
 
     view! {
         {hero}
-        <div class="grid-2">
+        <div class=if kind == "detect" { "grid-3" } else { "grid-2" }>
+            {(kind == "detect").then(|| view! {
+                <StatTile plain=true value=move || job.detections.get().to_string() label=t("detect.detections") />
+            })}
             <StatTile plain=true value=move || job.done.get().to_string() label=t("detect.filesDone") />
             <StatTile plain=true value=move || job.failed.get().to_string() label=t("detect.filesFailed") />
         </div>

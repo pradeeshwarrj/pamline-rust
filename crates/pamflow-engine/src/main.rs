@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 /// Jobs the Rust engine runs. Everything else still goes to the R bridge.
 const PORTED: &[&str] =
-    &["inspect", "config_save", "config_save_as", "project_create", "example_project", "diagnostics", "scan", "scan_results", "std_state", "std_plan", "standardize", "filter_info", "filter", "process", "process_results"];
+    &["inspect", "config_save", "config_save_as", "project_create", "example_project", "diagnostics", "scan", "scan_results", "std_state", "std_plan", "standardize", "filter_info", "filter", "process", "process_results", "detect"];
 
 /// Scan the recordings (`job_scan`): stage 01 with progress as log events,
 /// then the summary.
@@ -153,7 +153,7 @@ fn job_filter(cfg: &Config) -> Outcome {
     let (mut done, mut failed) = (0usize, 0usize);
     let mut progress = |p: filter::Progress| match p {
         filter::Progress::Total(n) => emit("total", json!({ "n": n })),
-        filter::Progress::Batch { batch, batches, ok, failed: f, rows } => {
+        filter::Progress::Batch { batch, batches, ok, failed: f, rows, .. } => {
             done += ok;
             failed += f;
             emit(
@@ -184,6 +184,78 @@ fn job_filter(cfg: &Config) -> Outcome {
     o.extra.insert("n_done".into(), json!(out.n_ok));
     o.extra.insert("n_failed".into(), json!(out.n_failed));
     o.extra.insert("minutes".into(), json!((run.minutes * 100.0).round() / 100.0));
+    o
+}
+
+fn job_detect(cfg: &Config, job: &Value) -> Outcome {
+    use pamflow_core::{detect, filter, scan, stage_log};
+    let paths = &cfg.data["paths"];
+    let logs = paths["logs"].as_str().map(std::path::PathBuf::from);
+    let sink = || -> stage_log::Sink<'static> {
+        Box::new(|level, stage, text| emit("log", json!({ "level": level, "stage": stage, "text": text })))
+    };
+    let master = std::path::Path::new(paths["metadata"].as_str().unwrap_or("")).join("audio_master.csv");
+    if !master.is_file() {
+        // no scan yet: scan first, as the R bridge does
+        emit("stage", json!({ "stage": "scan", "label": "Scanning recordings" }));
+        let mut log = stage_log::StageLog::new(scan::STAGE, logs.clone(), sink());
+        let run = stage_log::run_stage(&mut log, |log| scan::scan_audio(cfg, false, log));
+        if run.result.is_none() {
+            let mut msg = "Scanning the recordings failed; see the log.".to_string();
+            if let Some(e) = &run.last_error {
+                msg = msg.replace("see the log.", &format!("pamflow said: {e}"));
+            }
+            return Outcome::failed(msg);
+        }
+    }
+    let run_dir = detect::run_dir(cfg);
+    emit(
+        "stage",
+        json!({ "stage": "detect", "label": "Detecting calls", "run_dir": run_dir,
+                "already_done": filter::checkpoint_count(std::path::Path::new(&format!("{run_dir}/done.txt"))) }),
+    );
+    let sample_n = job["sample_n"].as_f64().filter(|n| *n >= 0.0).map(|n| n as usize);
+    let mut log = stage_log::StageLog::new(detect::STAGE, logs, sink());
+    let (mut done, mut failed, mut detections) = (0usize, 0usize, 0usize);
+    let mut progress = |p: filter::Progress| match p {
+        filter::Progress::Total(n) => emit("total", json!({ "n": n })),
+        filter::Progress::Batch { batch, batches, ok, failed: f, detections: d, rows } => {
+            done += ok;
+            failed += f;
+            detections += d;
+            emit(
+                "files",
+                json!({ "batch": batch, "batches": batches, "done": done, "failed": failed, "detections": detections, "rows": rows }),
+            );
+        }
+    };
+    let run = stage_log::run_stage(&mut log, |log| detect::detect(cfg, sample_n, log, &mut progress));
+    let minutes = json!((run.minutes * 100.0).round() / 100.0);
+    let w: Vec<Value> = log.warnings.iter().map(|w| json!(w)).collect();
+    let warnings = if w.len() == 1 { w[0].clone() } else { Value::Array(w) };
+    let Some(out) = run.result else {
+        let mut msg = "Detection failed; see the log.".to_string();
+        if let Some(e) = &run.last_error {
+            msg = msg.replace("see the log.", &format!("pamflow said: {e}"));
+        }
+        let mut o = Outcome::failed(msg);
+        o.extra.insert("run_dir".into(), json!(run_dir));
+        for k in ["n_pending", "n_done", "n_failed", "n_detections"] {
+            o.extra.insert(k.into(), Value::Null);
+        }
+        o.extra.insert("minutes".into(), minutes);
+        o.extra.insert("warnings".into(), warnings);
+        return o;
+    };
+    let mut o = Outcome::ok("");
+    o.extra.insert("message".into(), json!(""));
+    o.extra.insert("run_dir".into(), json!(run_dir));
+    o.extra.insert("n_pending".into(), json!(out.n_pending));
+    o.extra.insert("n_done".into(), json!(out.n_done));
+    o.extra.insert("n_failed".into(), json!(out.n_failed));
+    o.extra.insert("n_detections".into(), json!(out.n_detections));
+    o.extra.insert("minutes".into(), minutes);
+    o.extra.insert("warnings".into(), warnings);
     o
 }
 
@@ -433,6 +505,7 @@ fn main() -> ExitCode {
             Outcome::ok("")
         }
         "filter" => job_filter(&cfg),
+        "detect" => job_detect(&cfg, &job),
         "process" => job_process(&cfg),
         "process_results" => {
             emit("processed", pamflow_core::process::processed_event(&cfg));

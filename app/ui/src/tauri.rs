@@ -203,7 +203,9 @@ thread_local! {
 /// Listen to the shell's job events once, for the life of the page, and pass
 /// every event to the subscribed handlers.
 async fn ensure_listening() -> Result<(), String> {
-    if LISTENING.with(|l| l.get()) {
+    // claimed before the first await: several subscribers start at once, and
+    // each must not register its own listener (every event would arrive twice)
+    if LISTENING.with(|l| l.replace(true)) {
         return Ok(());
     }
     let closure = Closure::<dyn FnMut(JsValue)>::new(move |msg: JsValue| {
@@ -215,9 +217,11 @@ async fn ensure_listening() -> Result<(), String> {
             h(&id, &event);
         }
     });
-    listen_js("job-event", &closure).await.map_err(err_text)?;
+    if let Err(e) = listen_js("job-event", &closure).await {
+        LISTENING.with(|l| l.set(false));
+        return Err(err_text(e));
+    }
     closure.forget(); // lives as long as the page
-    LISTENING.with(|l| l.set(true));
     Ok(())
 }
 

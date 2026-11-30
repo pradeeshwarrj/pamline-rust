@@ -48,6 +48,8 @@ pub struct Store {
     /// Filter step: the engine's "filter_info" settings, and the run itself.
     pub filter_info: RwSignal<Option<Value>>,
     pub filter_job: LongJob,
+    /// Detect step: the BirdNET run.
+    pub detect_job: LongJob,
     /// Process step: idle | loading | running | done | failed, the engine's
     /// "processed" summary, and the failure message and log of the last run.
     pub process_status: RwSignal<&'static str>,
@@ -85,9 +87,12 @@ impl Store {
         });
         let filter_job = LongJob::new();
         filter_job.listen(|_| {});
+        let detect_job = LongJob::new();
+        detect_job.listen(|_| {});
         Store {
             filter_info: RwSignal::new(None),
             filter_job,
+            detect_job,
             process_status: RwSignal::new("idle"),
             process_summary: RwSignal::new(None),
             process_message: RwSignal::new(String::new()),
@@ -465,6 +470,20 @@ pub fn start_filter(store: Store, workers: i64) {
         "job": "filter",
         "project": store.folder.get_untracked(),
         "filter": { "workers": workers, "chunk_size": chunk }
+    }));
+}
+
+// ---- Detect -------------------------------------------------------------------------------------------
+
+/// Run BirdNET with `workers` at a time, on `sample_n` files (a test) or all; small
+/// batches so progress and the resume point update often.
+pub fn start_detect(store: Store, workers: i64, sample_n: Option<i64>) {
+    let chunk = (workers * 2).clamp(4, 50);
+    store.detect_job.start(json!({
+        "job": "detect",
+        "project": store.folder.get_untracked(),
+        "birdnet": { "workers": workers, "chunk_size": chunk },
+        "sample_n": sample_n
     }));
 }
 

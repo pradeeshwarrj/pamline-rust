@@ -63,6 +63,7 @@ const RUST_JOBS: &[&str] = &[
     "filter",
     "process",
     "process_results",
+    "detect",
 ];
 
 /// Does this job go to the Rust engine (when there is one)?
@@ -343,11 +344,11 @@ mod tests {
 
     #[test]
     fn rust_jobs_are_routed() {
-        for j in ["inspect", "config_save", "config_save_as", "project_create", "example_project", "diagnostics", "scan", "scan_results", "std_state", "std_plan", "standardize", "filter_info", "filter", "process", "process_results"] {
+        for j in ["inspect", "config_save", "config_save_as", "project_create", "example_project", "diagnostics", "scan", "scan_results", "std_state", "std_plan", "standardize", "filter_info", "filter", "process", "process_results", "detect"] {
             assert!(is_rust_job(j), "{j} should go to the Rust engine");
         }
         // everything else still runs in R
-        for j in ["detect", "soundscape", "report", "model_download", "unknown", ""] {
+        for j in ["soundscape", "report", "model_download", "unknown", ""] {
             assert!(!is_rust_job(j), "{j} should stay in R");
         }
     }

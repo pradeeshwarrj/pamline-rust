@@ -32,6 +32,7 @@ and prints the same `@@PAM` events, with the same exit codes. Jobs ported:
 | `scan`, `scan_results` | `tools/compare/scan.py` (see `tools/compare/SCAN_NOTES.md`) |
 | `std_state`, `std_plan`, `standardize` | `tools/compare/standardize.py` (5 setting variants and 4 failure cases; converted files decode identically, see below) |
 | `filter_info`, `filter` | `tools/compare/filter.py` (example, edge-case and real-recording projects, 3 failure cases; 23 filtered files byte for byte) |
+| `detect` | `tools/compare/detect.py` against pamflow's Python BirdNET (birdnet 0.2.16), on 16 audio variants made by `tools/compare/birdnet_ref.py`: rates, bit depths, FLAC, channels, short files, a broken and a cut-short file; overlap, `top_k`, sensitivity, band filter, test on 5 files, resume, nothing pending, 3 failure cases; Process run on both outputs; and 12 real 40-60 min recordings with a user-trained classifier and the global model (`--real`, same detections). See `docs/detect-plan.md` |
 | `process`, `process_results` | `tools/compare/process.py` (example project with hand-made detection batches: 8 rule/setting variants and 3 failure cases; every output file and log identical) |
 
 Each comparison runs both engines on their own copies of the same projects
@@ -46,7 +47,10 @@ python tools/compare/scan.py <pamflow-desktop> <scratch folder> D:/PAM_GNI/confi
 `pamflow-core` modules: `config_edit` (comment-keeping editor), `config` (reader:
 template merge, paths, checks), `config_save`, `project`, `project_jobs`,
 `inspect`, `audio_files` (listing, file-name parsing), `standardize` (Stage 00), `audio_header` (WAV like
-tuneR, FLAC STREAMINFO), `scan`, `rcsv` (CSV like data.table fwrite/fread),
+tuneR, FLAC STREAMINFO), `scan`, `filter`, `detect` (Stage 03), `birdnet` (birdnet 0.2.16's
+segments, resampling, band filter, scores and times), `tflite` (the TensorFlow Lite C library,
+loaded at run time), `audio_read` (WAV/FLAC as libsndfile reads them), `rrng` (R's
+`set.seed`/`sample.int`), `process` (Stage 04), `rframe` (data.table-like tables), `rcsv` (CSV like data.table fwrite/fread),
 `rtime` (dates like R's strptime), `collate` (R's sort order), `stage_log`
 (pamflow's stage log), `events`.
 
@@ -55,6 +59,10 @@ Known differences from R, on purpose:
 - A number setting holding text (`min_confidence: "abc"`) is refused; R compares it as text and lets it through.
 - `diagnostics` lists the Rust engine's versions instead of R and Python's.
 - Sample-rate conversion in `standardize` can differ from R's by 1 in the last bit of some samples (R's audio package and the ffmpeg program round differently); same-rate conversions are identical.
+- `detect` runs BirdNET through the TensorFlow Lite C library instead of Python/TensorFlow. Confidences match pamflow's within about 1e-6 on 48 kHz files (a different build of the same kernels); files at other sample rates are resampled by an FFT that rounds differently from scipy's (inputs within 4e-8), which the model can turn into confidence differences up to about 6e-3, mostly in a file's padded last segment. A detection whose confidence is that close to `min_confidence` can fall on the other side. Ties in confidence within one segment are ordered by species (birdnet's order is arbitrary).
+- `detect` does not copy a birdnet 0.2.16 bug seen in testing: now and then (3 of the test runs, with and without overlap) a 2.2 s file in a batch of 30 s files got 3 × 6,522 junk rows (every species, confidence 0, end before start) for segments it does not have, and its `n_detections` counts them. Process removes such rows anyway. `tools/compare/detect.py` reports them and leaves them out.
+- `detect` logs `birdnet rust-tflite-<version>` where R logs the Python package version, and a model whose outputs do not match its labels fails with one line of explanation instead of a Python traceback.
+- The engine needs `tensorflowlite_c.dll` next to it (or in `PAMFLOW_TFLITE`); while developing it uses the spike's build in `spikes/birdnet/tflite/build/Release`.
 - `standardize` converts audio with the `ffmpeg` program (on the PATH) where R uses its built-in libav. The converted audio is sample-identical on the test files, but the files differ in bytes (the encoder version tag differs: `Lavf61` in R's package, whatever ffmpeg is installed). Copied files are byte-identical. As in R's pamflow, mp3/m4a/ogg/wma/aiff are listed as unreadable (so isolated as corrupt): only WAV and FLAC headers are read.
 
 ## The app (`app/`)
@@ -62,7 +70,7 @@ Known differences from R, on purpose:
 Leptos (Rust compiled to WebAssembly) inside a Tauri 2 shell, ported from pamflow-desktop:
 
 - `app/src-tauri`: the shell (job runner, engine launcher, dialogs, close prompt, first-launch setup). Jobs in the routing table run in `pamflow-engine`, the rest in the R bridge, which is still read from the `pamflow-desktop` folder next to this repository (or `PAMFLOW_DESKTOP`).
-- `app/ui`: the screens. Done: the shell around them (sidebar with navigation), Project, Standardize, Scan, Filter and Process, plus the live job panel (progress, Stop, finished files) that Filter, Detect and Soundscape will reuse. Text comes from `en.json`, the look from the old app's tokens.
+- `app/ui`: the screens. Done: the shell around them (sidebar with navigation), Project, Standardize, Scan, Filter, Detect and Process, plus the live job panel (progress, Stop, finished files) that Filter, Detect and later Soundscape use. Text comes from `en.json`, the look from the old app's tokens.
 
 Tools: `rustup target add wasm32-unknown-unknown`, `cargo install trunk tauri-cli --locked`. Run it (build the engine first, `cargo build`):
 
@@ -76,6 +84,11 @@ cargo tauri dev
 ```
 cargo test
 ```
+
+`crates/pamflow-core/tests/birdnet_segments.rs` checks the model inputs (reading,
+channel mean, resampling, padding, band filter) against birdnet's own Python functions
+when `PAMFLOW_BIRDNET_REF` points at a folder made by `tools/compare/birdnet_ref.py`
+(run with the runtime's Python): 16 clips, 40 cases.
 
 The template tests read pamflow's `config_template.yml` from `../pamflow` (next to
 this folder) or from `PAMFLOW_TEMPLATE`.

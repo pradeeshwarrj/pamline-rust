@@ -20,3 +20,8 @@ pub mod rtime;
 pub mod scan;
 pub mod stage_log;
 pub mod standardize;
+pub mod audio_read;
+pub mod birdnet;
+pub mod tflite;
+pub mod rrng;
+pub mod detect;

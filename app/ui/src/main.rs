@@ -3,6 +3,7 @@
 //! screen by screen; this is the Project screen first.
 
 mod components;
+mod detect;
 mod filter;
 mod process;
 mod i18n;
@@ -20,7 +21,7 @@ use leptos::prelude::*;
 use state::Store;
 
 /// The steps whose screens are ported; the others show "coming soon".
-const READY: [&str; 5] = ["project", "standardize", "scan", "filter", "process"];
+const READY: [&str; 6] = ["project", "standardize", "scan", "filter", "detect", "process"];
 
 /// The workflow A steps in order, with their pastel (see `config/stages.ts`).
 const STEPS: [(&str, &str); 9] = [
@@ -122,6 +123,7 @@ fn App() -> impl IntoView {
                             "standardize" => view! { <standardize::StandardizeScreen store=store /> }.into_any(),
                             "scan" => view! { <scan::ScanScreen store=store /> }.into_any(),
                             "filter" => view! { <filter::FilterScreen store=store /> }.into_any(),
+                            "detect" => view! { <detect::DetectScreen store=store /> }.into_any(),
                             "process" => view! { <process::ProcessScreen store=store /> }.into_any(),
                             _ => view! { <components::Card title=t("common.notBuiltTitle")><p class="muted">{t("common.notBuiltBody")}</p></components::Card> }.into_any(),
                         }

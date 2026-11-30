@@ -16,6 +16,13 @@ csv.workspace = true
 num_cpus.workspace = true
 num-bigint.workspace = true
 rustc_apfloat.workspace = true
+libloading = "0.8"
+realfft = "3"
+half = "2"
+claxon = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+
+[dev-dependencies]
+realfft = "3"

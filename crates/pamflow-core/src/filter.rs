@@ -191,8 +191,8 @@ fn filter_batch(batch: &[Item], filter: &str, ffmpeg: &str, workers: usize, tole
 pub enum Progress<'a> {
     /// "N files to filter": the work to do (0 when nothing is pending).
     Total(usize),
-    /// A batch finished: number, of how many, files ok, files failed, new result rows.
-    Batch { batch: usize, batches: usize, ok: usize, failed: usize, rows: &'a [Value] },
+    /// A batch finished: number, of how many, files ok, files failed, detections, new result rows.
+    Batch { batch: usize, batches: usize, ok: usize, failed: usize, detections: usize, rows: &'a [Value] },
 }
 
 /// What the stage did.
@@ -354,7 +354,7 @@ pub fn filter_audio(cfg: &Config, log: &mut StageLog, progress: &mut dyn FnMut(P
         log.info(&format!("batch {}/{}: {} ok, {} failed", b + 1, batches.len(), ok, failed));
         let (rows, now) = new_rows(&results, seen);
         seen = now;
-        progress(Progress::Batch { batch: b + 1, batches: batches.len(), ok, failed, rows: &rows });
+        progress(Progress::Batch { batch: b + 1, batches: batches.len(), ok, failed, detections: 0, rows: &rows });
     }
     log.info(&format!("filtering finished: {n_ok} ok, {n_fail} failed of {}", pending.len()));
     Ok(Some(Outcome { n_pending: pending.len(), n_ok, n_failed: n_fail }))
