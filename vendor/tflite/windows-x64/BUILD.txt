@@ -1,0 +1,8 @@
+tensorflowlite_c.dll for Windows x64, built by tools/tflite/build_windows.sh
+TensorFlow v2.21.0 (a481b10260dfdf833a1b16007eead49c1d7febf3), tensorflow/lite/c, Release, XNNPACK on
+C/C++ runtime: static (/MT); no Visual C++ Redistributable needed
+Patches: see the script (model_building.h forward declaration; DLL exports)
+Built: 2026-12-01 with cmake version 4.4.4
+SHA-256: 9a1ad0d681a15f59e6a0d8746b1ce63722dcf691f0f8d08369c25bc64a15119e
+Size: 4837888 bytes
+Licenses: TensorFlow, Apache 2.0 (LICENSE.txt); libraries built into it (THIRD_PARTY_LICENSES.txt)

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": {
+      "script": "cargo build --release -p pamflow-engine --manifest-path ../../Cargo.toml && trunk build --release",
+      "cwd": "../ui"
+    }
+  },
+  "bundle": {
+    "resources": {
+      "../../target/release/pamflow-engine.exe": "engine/pamflow-engine.exe",
+      "../../vendor/tflite/windows-x64/tensorflowlite_c.dll": "engine/tensorflowlite_c.dll",
+      "../../vendor/tflite/windows-x64/BUILD.txt": "engine/tensorflowlite_c-BUILD.txt",
+      "../../vendor/tflite/windows-x64/LICENSE.txt": "engine/tensorflowlite_c-LICENSE.txt",
+      "../../vendor/tflite/windows-x64/THIRD_PARTY_LICENSES.txt": "engine/tensorflowlite_c-THIRD_PARTY_LICENSES.txt"
+    }
+  }
+}

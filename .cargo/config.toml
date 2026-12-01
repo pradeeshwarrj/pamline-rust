@@ -1,0 +1,5 @@
+# Link the C runtime statically on Windows, so pamflow-engine.exe runs without the
+# Visual C++ Redistributable (the TensorFlow Lite DLL is built the same way, see
+# vendor/tflite/README.md). The Tauri app does the same through tauri-build.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

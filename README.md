@@ -62,7 +62,7 @@ Known differences from R, on purpose:
 - `detect` runs BirdNET through the TensorFlow Lite C library instead of Python/TensorFlow. Confidences match pamflow's within about 1e-6 on 48 kHz files (a different build of the same kernels); files at other sample rates are resampled by an FFT that rounds differently from scipy's (inputs within 4e-8), which the model can turn into confidence differences up to about 6e-3, mostly in a file's padded last segment. A detection whose confidence is that close to `min_confidence` can fall on the other side. Ties in confidence within one segment are ordered by species (birdnet's order is arbitrary).
 - `detect` does not copy a birdnet 0.2.16 bug seen in testing: now and then (3 of the test runs, with and without overlap) a 2.2 s file in a batch of 30 s files got 3 × 6,522 junk rows (every species, confidence 0, end before start) for segments it does not have, and its `n_detections` counts them. Process removes such rows anyway. `tools/compare/detect.py` reports them and leaves them out.
 - `detect` logs `birdnet rust-tflite-<version>` where R logs the Python package version, and a model whose outputs do not match its labels fails with one line of explanation instead of a Python traceback.
-- The engine needs `tensorflowlite_c.dll` next to it (or in `PAMFLOW_TFLITE`); while developing it uses the spike's build in `spikes/birdnet/tflite/build/Release`.
+- The engine loads the TensorFlow Lite C library at run time: next to itself (the installed app), from `PAMFLOW_TFLITE`, or, for an engine built in this repository, from `vendor/tflite/windows-x64/` (built with `tools/tflite/build_windows.sh`, see `vendor/tflite/README.md`). The DLL and the engine link the C runtime statically (`.cargo/config.toml`), so neither needs the Visual C++ Redistributable.
 - `standardize` converts audio with the `ffmpeg` program (on the PATH) where R uses its built-in libav. The converted audio is sample-identical on the test files, but the files differ in bytes (the encoder version tag differs: `Lavf61` in R's package, whatever ffmpeg is installed). Copied files are byte-identical. As in R's pamflow, mp3/m4a/ogg/wma/aiff are listed as unreadable (so isolated as corrupt): only WAV and FLAC headers are read.
 
 ## The app (`app/`)
@@ -78,6 +78,17 @@ Tools: `rustup target add wasm32-unknown-unknown`, `cargo install trunk tauri-cl
 cd app
 cargo tauri dev
 ```
+
+Build the Windows installer with the engine and the TensorFlow Lite library in it
+(`tauri.bundle.json` builds the release engine first and puts it, the DLL and its
+licenses in the app's `engine/` folder, where the app looks for the engine):
+
+```
+cd app/src-tauri
+cargo tauri build --config tauri.bundle.json
+```
+
+The R runtime for the steps still running in R is not bundled yet.
 
 ## Tests
 

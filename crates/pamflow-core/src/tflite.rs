@@ -43,8 +43,20 @@ const LIB_NAME: &str = "libtensorflowlite_c.dylib";
 #[cfg(all(unix, not(target_os = "macos")))]
 const LIB_NAME: &str = "libtensorflowlite_c.so";
 
+/// The folder of `vendor/tflite` with this platform's build.
+const VENDOR_DIR: &str = if cfg!(all(windows, target_arch = "x86_64")) {
+    "windows-x64"
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    "macos-arm64"
+} else if cfg!(target_os = "macos") {
+    "macos-x64"
+} else {
+    "linux-x64"
+};
+
 /// Where the library may be: `PAMFLOW_TFLITE` (the file or its folder), next to the
-/// engine, its `lib` folder, then (while developing) the spike's build.
+/// engine (the installed app puts it there), its `lib` folder, then, for an engine
+/// built in this repository (`target/<profile>/`), `vendor/tflite/<platform>/`.
 pub fn candidates() -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Ok(p) = std::env::var("PAMFLOW_TFLITE") {
@@ -56,8 +68,7 @@ pub fn candidates() -> Vec<PathBuf> {
         out.push(dir.join("lib").join(LIB_NAME));
         // target/<profile>/pamflow-engine(.exe) in this repository
         if let Some(repo) = dir.parent().and_then(Path::parent) {
-            out.push(repo.join("spikes/birdnet/tflite/build/Release").join(LIB_NAME));
-            out.push(repo.join("spikes/birdnet/tflite/build").join(LIB_NAME));
+            out.push(repo.join("vendor/tflite").join(VENDOR_DIR).join(LIB_NAME));
         }
     }
     out
@@ -70,7 +81,11 @@ fn api() -> Result<&'static Api, String> {
         let path = candidates()
             .into_iter()
             .find(|p| p.is_file())
-            .ok_or_else(|| format!("The TensorFlow Lite library ({LIB_NAME}) was not found next to the engine."))?;
+            .ok_or_else(|| {
+                format!(
+                    "The TensorFlow Lite library ({LIB_NAME}) was not found next to the engine (or in PAMFLOW_TFLITE); BirdNET cannot run without it."
+                )
+            })?;
         let lib = unsafe { Library::new(&path) }.map_err(|e| format!("Could not load {}: {e}", path.display()))?;
         let lib: &'static Library = Box::leak(Box::new(lib));
         macro_rules! sym {
